@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import JournalScreen from "./JournalScreen";
+import ProfileScreen, { UserProfile } from "./ProfileScreen";
 import TodoListScreen from "./TodoListScreen";
 
 const { width } = Dimensions.get("window");
@@ -120,14 +121,15 @@ const TopBar: React.FC = () => {
 };
 
 // ── Greeting ───────────────────────────────────────────────────────────────────
-const Greeting: React.FC = () => {
+interface GreetingProps { userName: string; }
+const Greeting: React.FC<GreetingProps> = ({ userName }) => {
   const { greeting } = useRealTimeClock();
   return (
     <View style={styles.greetingRow}>
       <View>
         <Text style={styles.greetingLine1}>{greeting}</Text>
         <View style={styles.greetingNameRow}>
-          <Text style={styles.greetingName}>User's Name </Text>
+          <Text style={styles.greetingName}>{userName} </Text>
           <Text style={styles.waveEmoji}>👋</Text>
         </View>
       </View>
@@ -306,16 +308,18 @@ interface NavTabItem {
 
 interface BottomNavProps {
   onJournal?: () => void;
+  onProfile?: () => void;
+  onTodo?: () => void;
 }
 
-const BottomNav: React.FC<BottomNavProps> = ({ onJournal }) => {
+const BottomNav: React.FC<BottomNavProps> = ({ onJournal, onProfile, onTodo }) => {
   const [active, setActive] = useState<NavTab>("Home");
 
   const tabs: NavTabItem[] = [
     { id: "Home",    icon: "🏠" },
     { id: "Journal", icon: "📓" },
     { id: "Add",     icon: "➕" },
-    { id: "Stats",   icon: "📊" },
+    { id: "Stats",   icon: "📝" },
     { id: "Profile", icon: "👤" },
   ];
 
@@ -337,11 +341,13 @@ const BottomNav: React.FC<BottomNavProps> = ({ onJournal }) => {
             onPress={() => {
               setActive(tab.id);
               if (tab.id === "Journal" && onJournal) onJournal();
+              if (tab.id === "Stats"   && onTodo)    onTodo();
+              if (tab.id === "Profile" && onProfile) onProfile();
             }}
           >
             <Text style={styles.navIcon}>{tab.icon}</Text>
             <Text style={[styles.navLabel, active === tab.id && styles.navLabelActive]}>
-              {tab.id}
+              {tab.id === "Stats" ? "Tasks" : tab.id}
             </Text>
           </TouchableOpacity>
         )
@@ -351,9 +357,19 @@ const BottomNav: React.FC<BottomNavProps> = ({ onJournal }) => {
 };
 
 // ── HomeScreen ─────────────────────────────────────────────────────────────────
+const DEFAULT_PROFILE: UserProfile = {
+  fullName:    "User's Name",
+  email:       "user@example.com",
+  homeAddress: "123 Main Street, Colombo, Sri Lanka",
+  birthday:    "26/05/2000",
+  gender:      "Male",
+};
+
 const HomeScreen: React.FC = () => {
   const [showTodo,    setShowTodo]    = useState<boolean>(false);
   const [showJournal, setShowJournal] = useState<boolean>(false);
+  const [showProfile, setShowProfile] = useState<boolean>(false);
+  const [profile,     setProfile]     = useState<UserProfile>(DEFAULT_PROFILE);
 
   if (showTodo) {
     return <TodoListScreen onBack={() => setShowTodo(false)} />;
@@ -361,6 +377,16 @@ const HomeScreen: React.FC = () => {
 
   if (showJournal) {
     return <JournalScreen onBack={() => setShowJournal(false)} />;
+  }
+
+  if (showProfile) {
+    return (
+      <ProfileScreen
+        profile={profile}
+        onSave={(p) => { setProfile(p); setShowProfile(false); }}
+        onBack={() => setShowProfile(false)}
+      />
+    );
   }
 
   return (
@@ -372,7 +398,7 @@ const HomeScreen: React.FC = () => {
         showsVerticalScrollIndicator={false}
       >
         <TopBar />
-        <Greeting />
+        <Greeting userName={profile.fullName} />
 
         <View style={styles.mainCard}>
           <View style={styles.actionsRow}>
@@ -390,7 +416,7 @@ const HomeScreen: React.FC = () => {
         </View>
       </ScrollView>
 
-      <BottomNav onJournal={() => setShowJournal(true)} />
+      <BottomNav onJournal={() => setShowJournal(true)} onProfile={() => setShowProfile(true)} onTodo={() => setShowTodo(true)} />
     </SafeAreaView>
   );
 };
@@ -403,7 +429,7 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: {
     paddingHorizontal: 18,
-    paddingTop: 50,
+    paddingTop:50,
     paddingBottom: 24,
     gap: 16,
   },
