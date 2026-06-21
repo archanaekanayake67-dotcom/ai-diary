@@ -31,6 +31,7 @@ export interface JournalEntry {
   closingNote: string;
   savedAt: string;    // "HH:MM AM/PM"
   source?: "ai" | "manual"; // how the entry was saved
+  rawInput?: string;  // original unprocessed user text / voice transcript
 }
 
 export interface MoodEntry {
@@ -72,7 +73,8 @@ export function initDatabase(): void {
       body         TEXT NOT NULL DEFAULT '',
       closing_note TEXT NOT NULL DEFAULT '',
       saved_at     TEXT NOT NULL DEFAULT '',
-      source       TEXT NOT NULL DEFAULT 'ai'
+      source       TEXT NOT NULL DEFAULT 'ai',
+      raw_input    TEXT NOT NULL DEFAULT ''
     );
 
     CREATE TABLE IF NOT EXISTS mood_history (
@@ -93,6 +95,13 @@ export function initDatabase(): void {
   // ── Migrate existing DBs: add source column if it doesn't exist yet ──────────
   try {
     db.execSync(`ALTER TABLE journal ADD COLUMN source TEXT NOT NULL DEFAULT 'ai'`);
+  } catch {
+    // Column already exists — ignore
+  }
+
+  // ── Migrate: add raw_input column if it doesn't exist yet ────────────────────
+  try {
+    db.execSync(`ALTER TABLE journal ADD COLUMN raw_input TEXT NOT NULL DEFAULT ''`);
   } catch {
     // Column already exists — ignore
   }
@@ -158,6 +167,7 @@ export function getAllJournalEntries(): JournalEntry[] {
     closing_note: string;
     saved_at: string;
     source: string;
+    raw_input: string;
   }>("SELECT * FROM journal ORDER BY date DESC");
 
   return rows.map(rowToJournalEntry);
@@ -173,6 +183,7 @@ export function getJournalEntry(dateKey: string): JournalEntry | null {
     closing_note: string;
     saved_at: string;
     source: string;
+    raw_input: string;
   }>("SELECT * FROM journal WHERE date = ?", dateKey);
 
   return row ? rowToJournalEntry(row) : null;
@@ -180,8 +191,8 @@ export function getJournalEntry(dateKey: string): JournalEntry | null {
 
 export function upsertJournalEntry(entry: JournalEntry): void {
   db.runSync(
-    `INSERT INTO journal (date, mood, mood_emoji, mood_color, body, closing_note, saved_at, source)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO journal (date, mood, mood_emoji, mood_color, body, closing_note, saved_at, source, raw_input)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(date) DO UPDATE SET
        mood         = excluded.mood,
        mood_emoji   = excluded.mood_emoji,
@@ -189,7 +200,8 @@ export function upsertJournalEntry(entry: JournalEntry): void {
        body         = excluded.body,
        closing_note = excluded.closing_note,
        saved_at     = excluded.saved_at,
-       source       = excluded.source`,
+       source       = excluded.source,
+       raw_input    = excluded.raw_input`,
     entry.date,
     entry.mood,
     entry.moodEmoji,
@@ -197,7 +209,8 @@ export function upsertJournalEntry(entry: JournalEntry): void {
     entry.body,
     entry.closingNote,
     entry.savedAt,
-    entry.source ?? "ai"
+    entry.source ?? "ai",
+    entry.rawInput ?? ""
   );
 }
 
@@ -208,7 +221,7 @@ export function deleteJournalEntry(dateKey: string): void {
 // Helper
 function rowToJournalEntry(r: {
   date: string; mood: string; mood_emoji: string;
-  mood_color: string; body: string; closing_note: string; saved_at: string; source?: string;
+  mood_color: string; body: string; closing_note: string; saved_at: string; source?: string; raw_input?: string;
 }): JournalEntry {
   return {
     date:        r.date,
@@ -219,6 +232,7 @@ function rowToJournalEntry(r: {
     closingNote: r.closing_note,
     savedAt:     r.saved_at,
     source:      (r.source === "manual" ? "manual" : "ai") as "ai" | "manual",
+    rawInput:    r.raw_input ?? "",
   };
 }
 

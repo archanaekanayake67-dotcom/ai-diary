@@ -11,14 +11,15 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
+  Image,
   Modal,
-  SafeAreaView,
   StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "./context/ThemeContext";
 import { GeminiJournalResult, processJournalEntry } from "./services/geminiService";
 
@@ -29,7 +30,8 @@ interface VoiceRecordScreenProps {
   visible: boolean;
   onClose: () => void;
   onResult: (result: GeminiJournalResult, rawTranscript: string) => void;
-  existingTodos: { id: string; text: string }[];
+  /** Pass a getter so we always read the live todo list at processing time, not a stale snapshot */
+  existingTodos: { id: string; text: string }[] | (() => { id: string; text: string }[]);
 }
 
 // ── Waveform (unchanged) ──────────────────────────────────────────────────────
@@ -173,7 +175,9 @@ const VoiceRecordScreen: React.FC<VoiceRecordScreenProps> = ({
       const rawTranscript = await transcribeAudioWithGemini(base64Audio);
       setTranscript(rawTranscript);
 
-      const result = await processJournalEntry(rawTranscript, existingTodos);
+      // Resolve live todos at the moment of processing (not the stale mount-time snapshot)
+      const liveTodos = typeof existingTodos === "function" ? existingTodos() : existingTodos;
+      const result = await processJournalEntry(rawTranscript, liveTodos);
       setState("done");
       setTimeout(() => { onResult(result, rawTranscript); onClose(); }, 1200);
     } catch (err: any) {
@@ -218,14 +222,19 @@ const VoiceRecordScreen: React.FC<VoiceRecordScreenProps> = ({
     Array.isArray(rawGradient) && rawGradient.length >= 3 && rawGradient.every(Boolean)
       ? [rawGradient[0], rawGradient[1], rawGradient[2]]
       : FALLBACK_GRADIENT;
+  const customUri = theme?.wallpaper?.customUri;
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleCancel}>
       <View style={styles.root}>
-        {/* Wallpaper gradient */}
-        <LinearGradient colors={[g0, g1, g2]} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} />
-        {/* Extra dark overlay for depth */}
+        {/* Wallpaper — custom photo or gradient */}
+        {customUri ? (
+          <Image source={{ uri: customUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        ) : (
+          <LinearGradient colors={[g0, g1, g2]} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} />
+        )}
+        {/* Overlay for depth/readability */}
         <View style={[styles.overlay, { backgroundColor: theme.isDark ? "rgba(0,0,0,0.45)" : "rgba(255,255,255,0.15)" }]} />
 
         <SafeAreaView style={styles.safe}>
@@ -426,7 +435,7 @@ async function waitForFileAndRead(
 
 // ── Gemini transcription (100% unchanged) ─────────────────────────────────────
 async function transcribeAudioWithGemini(base64Audio: string): Promise<string> {
-  const GEMINI_API_KEY = Constants.expoConfig?.extra?.geminiApiKey ?? "";
+  const GEMINI_API_KEY ="";
   const body = {
     model: "gemini-2.5-flash",
     contents: [{

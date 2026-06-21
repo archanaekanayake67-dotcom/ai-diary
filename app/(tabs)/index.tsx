@@ -416,7 +416,7 @@ const HomeScreen: React.FC = () => {
     return () => sub.remove();
   }, [showCalendar, showTodo, showJournal, showProfile, showVoice]);
 
-  const handleVoiceResult = (result: GeminiJournalResult, _rawTranscript: string) => {
+  const handleVoiceResult = (result: GeminiJournalResult, rawTranscript: string) => {
     const today = new Date();
     const key   = todayKey();
 
@@ -428,18 +428,28 @@ const HomeScreen: React.FC = () => {
     const min    = String(today.getMinutes()).padStart(2, "0");
     const savedAt = `${h12}:${min} ${h24 < 12 ? "AM" : "PM"}`;
 
-    // ── 2. Persist journal entry to DB ────────────────────────────────────────
+    // ── 2. Merge with any existing entry for today ────────────────────────────
+    const existingEntry = journalStore[key];
+    const combinedRaw  = existingEntry?.rawInput
+      ? `${existingEntry.rawInput}\n\n---\n\n${rawTranscript}`
+      : rawTranscript;
+    const combinedBody = existingEntry?.body
+      ? `${existingEntry.body}\n\n---\n\n${result.organizedEntry}`
+      : result.organizedEntry;
+
+    // ── 3. Persist journal entry to DB ────────────────────────────────────────
     saveJournalEntry({
       date:        key,
       mood:        result.mood,
       moodEmoji:   result.moodEmoji,
       moodColor:   result.moodColor,
-      body:        result.organizedEntry,
+      body:        combinedBody,
       closingNote: result.closingNote,
       savedAt,
+      rawInput:    combinedRaw,
     });
 
-    // ── 3. Persist mood entry to DB ───────────────────────────────────────────
+    // ── 4. Persist mood entry to DB ───────────────────────────────────────────
     addMoodEntry({
       dateKey: key,
       day:     today.getDate(),
@@ -450,18 +460,19 @@ const HomeScreen: React.FC = () => {
       dotColor: result.moodColor,
     });
 
-    // ── 4. Add new todos mentioned in the entry ───────────────────────────────
+    // ── 5. Add new todos mentioned in the entry ───────────────────────────────
     if (result.todosToAdd?.length) {
-      result.todosToAdd.forEach((text: string) => {
+      result.todosToAdd.forEach((text: string, i: number) => {
         addTodo({
-          id:        `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          // Use index offset to guarantee unique IDs even when called in the same tick
+          id:        `${Date.now() + i}-${Math.random().toString(36).slice(2)}`,
           text,
           completed: false,
         });
       });
     }
 
-    // ── 5. Mark completed todos ───────────────────────────────────────────────
+    // ── 6. Mark completed todos ───────────────────────────────────────────────
     if (result.todosToComplete?.length) {
       setTodos((prev: any) =>
         prev.map((t: any) =>
@@ -515,7 +526,7 @@ const HomeScreen: React.FC = () => {
         visible={showVoice}
         onClose={() => setShowVoice(false)}
         onResult={handleVoiceResult}
-        existingTodos={todos}
+        existingTodos={() => todos.map((t) => ({ id: t.id, text: t.text }))}
       />
 
       <ScrollView

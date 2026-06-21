@@ -12,7 +12,6 @@ import React, { useMemo, useState } from "react";
 import {
   Image,
   Modal,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -20,6 +19,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useAppContext } from "./context/AppContext";
 import { useTheme } from "./context/ThemeContext";
 import JournalScreen from "./JournalScreen";

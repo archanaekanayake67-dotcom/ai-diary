@@ -45,7 +45,10 @@ export default {
       reactCompiler: true,
     },
     extra: {
-      geminiApiKey: process.env.EXPO_PUBLIC_GEMINI_API_KEY,
-    },
+  geminiApiKey: process.env.EXPO_PUBLIC_GEMINI_API_KEY,
+  eas: {
+    projectId: "d3112e53-ae2d-4366-8ed7-1eb9b51219d4",
+  },
+},
   },
 };

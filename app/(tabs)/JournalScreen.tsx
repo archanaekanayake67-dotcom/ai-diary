@@ -11,7 +11,6 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -20,6 +19,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useAppContext } from "./context/AppContext";
 import { useTheme } from "./context/ThemeContext";
 import { processJournalEntry } from "./services/geminiService";
@@ -119,7 +119,7 @@ const WriteView: React.FC<WriteViewProps> = ({ dateLabel, draft, onChange, onSav
         <View style={[wv.card, { backgroundColor: theme.cardBg, borderColor: theme.glassBorder }]}>
           {/* Date + mood */}
           <View style={wv.topRow}>
-            <Text style={[wv.dateLabel, { color: theme.textPrimary }]}>{getGreetingEmoji()} {dateLabel}</Text>
+            <Text style={[wv.dateLabel, { color: theme.textPrimary }]}>{getGreetingEmoji()} {isExisting ? "Edit entry" : dateLabel}</Text>
             <TouchableOpacity style={[wv.moodChip, { borderColor: draft.moodColor ?? theme.accent }]} onPress={onMoodPress}>
               <Text style={wv.moodChipEmoji}>{draft.moodEmoji ?? "😊"}</Text>
               <Text style={[wv.moodChipText, { color: draft.moodColor ?? theme.accent }]}>{draft.mood ?? "Mood"}</Text>
@@ -152,15 +152,12 @@ const WriteView: React.FC<WriteViewProps> = ({ dateLabel, draft, onChange, onSav
             textAlignVertical="top" autoFocus={!draft.body}
           />
 
-          <Text style={[wv.fieldLabel, { color: theme.textPrimary }]}>🌙 Closing Note</Text>
-          <TextInput
-            style={[wv.bodyInput, { minHeight: 80, backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.textPrimary }]}
-            placeholder="A thought to end the day..." placeholderTextColor={theme.textMuted}
-            multiline value={draft.closingNote ?? ""} onChangeText={(v) => onChange("closingNote", v)} textAlignVertical="top"
-          />
-
           <View style={[wv.aiHint, { backgroundColor: theme.accent + "15" }]}>
-            <Text style={[wv.aiHintText, { color: theme.accent }]}>✨ AI will organise your entry, predict your mood & update tasks</Text>
+            <Text style={[wv.aiHintText, { color: theme.accent }]}>
+              {isExisting
+                ? "✨ AI will rewrite your full edited entry and re-analyse mood & tasks"
+                : "✨ AI will organise your entry, predict your mood & update tasks"}
+            </Text>
           </View>
 
           <View style={wv.actions}>
@@ -252,10 +249,13 @@ const ReadView: React.FC<ReadViewProps> = ({ entry, dateLabel, dayName, isToday,
         <Text style={[rv.sectionTitle, { color: theme.textPrimary }]}>📝 Journal Entry</Text>
         <Text style={[rv.bodyText, { color: theme.textSecondary }]}>{entry.body}</Text>
 
-        {!!entry.closingNote && (
+        {!!entry.rawInput && (
           <>
-            <Text style={[rv.sectionTitle, { color: theme.textPrimary }]}>🌙 Closing Note</Text>
-            <Text style={[rv.bodyText, { color: theme.textSecondary }]}>{entry.closingNote}</Text>
+            <View style={[rv.divider, { backgroundColor: theme.divider }]} />
+            <Text style={[rv.sectionTitle, { color: theme.textPrimary }]}>✍️ Your Words</Text>
+            <View style={[rv.rawInputBox, { backgroundColor: theme.glassDeep, borderColor: theme.glassBorder }]}>
+              <Text style={[rv.rawInputText, { color: theme.textMuted }]}>{entry.rawInput}</Text>
+            </View>
           </>
         )}
       </View>
@@ -281,6 +281,8 @@ const rv = StyleSheet.create({
   aiBadgeText:   { fontSize: 11, fontWeight: "700" },
   sectionTitle:  { fontSize: 15, fontWeight: "800" },
   bodyText:      { fontSize: 15, lineHeight: 26 },
+  rawInputBox:   { borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12 },
+  rawInputText:  { fontSize: 14, lineHeight: 22, fontStyle: "italic" },
 });
 
 // ── Loading Overlay (restyled) ────────────────────────────────────────────────
@@ -330,7 +332,7 @@ const JournalScreen: React.FC<JournalScreenProps> = ({ store, onStoreChange, onB
 
   const openWrite = (existing?: JournalEntry) => {
     setDraft(existing
-      ? { ...existing }
+      ? { mood: existing.mood, moodEmoji: existing.moodEmoji, moodColor: existing.moodColor, body: existing.body, closingNote: existing.closingNote }
       : { mood: "Happy", moodEmoji: "😊", moodColor: "#4CD964", body: "", closingNote: "" }
     );
     setMode("write");
@@ -349,16 +351,31 @@ const JournalScreen: React.FC<JournalScreenProps> = ({ store, onStoreChange, onB
     if (!(draft.body ?? "").trim()) return;
     setIsProcessing(true);
     try {
-      const result = await processJournalEntry(draft.body ?? "", todos.map((t) => ({ id: t.id, text: t.text })));
+      const existingEntry = store[key];
+      const draftBody = (draft.body ?? "").trim();
+
+      // When editing an existing entry the user has modified the full body in-place
+      // (draft.body was pre-filled). We send it straight to AI — no merge needed.
+      // When writing a fresh entry there's no existingEntry, same path applies.
+      const result = await processJournalEntry(
+        draftBody,
+        todos.map((t) => ({ id: t.id, text: t.text }))
+        // no existingEntryBody — the user has already integrated everything into draft.body
+      );
+
+      // Preserve original rawInput when editing; for a brand-new entry use draft body as rawInput
+      const rawInput = existingEntry?.rawInput ?? draftBody;
+
       const saved: JournalEntry = {
         date: key, mood: result.mood, moodEmoji: result.moodEmoji, moodColor: result.moodColor,
-        body: result.organizedEntry, closingNote: result.closingNote, savedAt: fmtTime(new Date()),
+        body: result.organizedEntry, closingNote: "", savedAt: fmtTime(new Date()),
+        rawInput,
       };
       saveJournalEntry(saved);
       onStoreChange({ ...store, [key]: saved });
       addMoodEntry({ day: currentDate.getDate(), month: MONTH_SHORT[currentDate.getMonth()], dayName: DAY_NAMES[currentDate.getDay()], emoji: result.moodEmoji, color: result.moodColor, dotColor: result.moodColor, dateKey: key });
       if (result.todosToAdd.length > 0) {
-        const newItems = result.todosToAdd.map((text: string) => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, text, completed: false }));
+        const newItems = result.todosToAdd.map((text: string, i: number) => ({ id: `${Date.now() + i}-${Math.random().toString(36).slice(2)}`, text, completed: false }));
         setTodos((prev: any) => [...prev, ...newItems]);
       }
       if (result.todosToComplete && result.todosToComplete.length > 0) {
@@ -374,7 +391,15 @@ const JournalScreen: React.FC<JournalScreenProps> = ({ store, onStoreChange, onB
     } catch (error) {
       Alert.alert("AI Unavailable", "Could not reach the AI. Your entry will be saved as written.", [
         { text: "Save Anyway", onPress: () => {
-          const fallback: JournalEntry = { date: key, mood: draft.mood ?? "Happy", moodEmoji: draft.moodEmoji ?? "😊", moodColor: draft.moodColor ?? "#4CD964", body: draft.body ?? "", closingNote: draft.closingNote ?? "", savedAt: fmtTime(new Date()) };
+          const existingEntry = store[key];
+          const draftBody = (draft.body ?? "").trim();
+          const rawInput = existingEntry?.rawInput ?? draftBody;
+          const fallback: JournalEntry = {
+            date: key, mood: draft.mood ?? "Happy", moodEmoji: draft.moodEmoji ?? "😊",
+            moodColor: draft.moodColor ?? "#4CD964", body: draftBody,
+            closingNote: "", savedAt: fmtTime(new Date()),
+            source: "manual", rawInput,
+          };
           saveJournalEntry(fallback);
           onStoreChange({ ...store, [key]: fallback });
           setMode("read");
@@ -386,15 +411,20 @@ const JournalScreen: React.FC<JournalScreenProps> = ({ store, onStoreChange, onB
 
   const saveRaw = () => {
     if (!(draft.body ?? "").trim()) return;
+    const existingEntry = store[key];
+    const draftBody = (draft.body ?? "").trim();
+    // rawInput: keep original if editing; use draft body for a fresh entry
+    const rawInput = existingEntry?.rawInput ?? draftBody;
     const saved: JournalEntry = {
       date:        key,
       mood:        draft.mood        ?? "Happy",
       moodEmoji:   draft.moodEmoji   ?? "😊",
       moodColor:   draft.moodColor   ?? "#4CD964",
-      body:        draft.body        ?? "",
-      closingNote: draft.closingNote ?? "",
+      body:        draftBody,
+      closingNote: "",
       savedAt:     fmtTime(new Date()),
       source:      "manual",
+      rawInput,
     };
     saveJournalEntry(saved);
     onStoreChange({ ...store, [key]: saved });
@@ -414,20 +444,38 @@ const JournalScreen: React.FC<JournalScreenProps> = ({ store, onStoreChange, onB
     // Populate draft with AI-processed result and immediately save
     setIsProcessing(true);
     try {
+      const existingEntry = store[key];
+      const combinedRaw = existingEntry?.rawInput
+        ? `${existingEntry.rawInput}\n\n---\n\n${rawTranscript}`
+        : rawTranscript;
+
+      // If there's already an entry today, re-process both old body + new transcript together
+      const combinedBody = existingEntry
+        ? await (async () => {
+            const merged = await processJournalEntry(
+              rawTranscript,
+              todos.map((t) => ({ id: t.id, text: t.text })),
+              existingEntry.body
+            );
+            return merged.organizedEntry;
+          })()
+        : result.organizedEntry;
+
       const saved: JournalEntry = {
         date: key,
         mood: result.mood,
         moodEmoji: result.moodEmoji,
         moodColor: result.moodColor,
-        body: result.organizedEntry,
-        closingNote: result.closingNote,
+        body: combinedBody,
+        closingNote: "",
         savedAt: fmtTime(new Date()),
+        rawInput: combinedRaw,
       };
       saveJournalEntry(saved);
       onStoreChange({ ...store, [key]: saved });
       addMoodEntry({ day: currentDate.getDate(), month: MONTH_SHORT[currentDate.getMonth()], dayName: DAY_NAMES[currentDate.getDay()], emoji: result.moodEmoji, color: result.moodColor, dotColor: result.moodColor, dateKey: key });
       if (result.todosToAdd.length > 0) {
-        const newItems = result.todosToAdd.map((text: string) => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, text, completed: false }));
+        const newItems = result.todosToAdd.map((text: string, i: number) => ({ id: `${Date.now() + i}-${Math.random().toString(36).slice(2)}`, text, completed: false }));
         setTodos((prev: any) => [...prev, ...newItems]);
       }
       if (result.todosToComplete && result.todosToComplete.length > 0) {
@@ -541,7 +589,7 @@ const JournalScreen: React.FC<JournalScreenProps> = ({ store, onStoreChange, onB
             <Text style={[s.emptyTitle, { color: theme.textPrimary }]}>No entry yet</Text>
             <Text style={[s.emptySubtitle, { color: theme.textMuted }]}>Write or speak your entry — AI will organise it for you.</Text>
             <TouchableOpacity style={[s.newEntryBtn, { backgroundColor: theme.accent }]} onPress={() => openWrite()}>
-              <Text style={s.newEntryBtnText}>✏️  Write Today's Entry</Text>
+              <Text style={s.newEntryBtnText}>{isToday ? "✏️  Write Today's Entry" : "✏️  Write Entry"}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[s.newEntryBtn, { backgroundColor: theme.glass, borderWidth: 1.5, borderColor: theme.accent }]} onPress={() => { openWrite(); setTimeout(() => setVoiceOpen(true), 100); }}>
               <Text style={[s.newEntryBtnText, { color: theme.accent }]}>🎙️  Record Voice Entry</Text>
@@ -560,7 +608,7 @@ const JournalScreen: React.FC<JournalScreenProps> = ({ store, onStoreChange, onB
           visible={voiceOpen}
           onClose={() => setVoiceOpen(false)}
           onResult={handleVoiceResult}
-          existingTodos={todos.map((t) => ({ id: t.id, text: t.text }))}
+          existingTodos={() => todos.map((t) => ({ id: t.id, text: t.text }))}
         />
       </SafeAreaView>
     </View>
@@ -571,7 +619,7 @@ export default JournalScreen;
 
 const s = StyleSheet.create({
   safe:           { flex: 1 },
-  header:         { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingVertical: 14, paddingTop: 52 },
+  header:         { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingVertical: 14, paddingTop: 22 },
   iconBtn:        { width: 44, height: 44, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   iconBtnText:    { fontSize: 18, fontWeight: "700" },
   headerTitle:    { fontSize: 22, fontWeight: "800" },

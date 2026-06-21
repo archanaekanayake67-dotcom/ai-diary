@@ -2,7 +2,7 @@
 import Constants from "expo-constants";
 
 
-const GEMINI_API_KEY = Constants.expoConfig?.extra?.geminiApiKey ?? ""; // 🔑 Replace this
+const GEMINI_API_KEY =""; // 🔑 Replace this
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 const MODEL       = "gemini-2.5-flash";
@@ -76,16 +76,56 @@ export async function transcribeAudio(base64Audio: string, mimeType = "audio/m4a
 // ── Process journal entry ──────────────────────────────────────────────────────
 export async function processJournalEntry(
   rawText: string,
-  existingTodos: { id: string; text: string }[]
+  existingTodos: { id: string; text: string }[],
+  existingEntryBody?: string   // pass the already-saved AI body when appending
 ): Promise<GeminiJournalResult> {
 
-  const prompt = `You are a personal diary assistant. Analyse the user's raw journal entry and return a single JSON object.
+  const isAppend = !!existingEntryBody?.trim();
+
+  const prompt = isAppend
+    ? `You are a personal diary assistant. The user has already written a journal entry today and is now adding more. Combine both into a single, seamless, polished first-person narrative and return a JSON object.
+
+TASKS:
+1. Merge the EXISTING ENTRY and the NEW ADDITION into one cohesive, flowing first-person prose entry. Preserve all facts and the user's voice. Do not use section headers, timestamps, or separators — write it as one unified journal entry.
+2. Write a 1–2 sentence closing reflection that is warm and specific to the combined day.
+3. Detect the dominant mood from exactly this list: Happy, Calm, Anxious, Sad, Angry, Excited, Grateful, Tired. (Consider the full day, weighing the new addition too.)
+4. From the NEW ADDITION only, extract ALL action items as todosToAdd — include anything the user needs to do, wants to do, plans to do, or was reminded to do. Cast a wide net: explicit intentions ("I need to", "I should", "I have to"), implied tasks from problems mentioned, and things they forgot or are worried about.
+5. From the NEW ADDITION only, identify tasks the user says they COMPLETED or FINISHED → todosToComplete (match against the existing todo list below).
+
+EXISTING TODOS:
+${existingTodos.length ? existingTodos.map((t) => `- "${t.text}"`).join("\n") : "None"}
+
+EXISTING ENTRY (already written earlier today — DO NOT discard any of this):
+${existingEntryBody}
+
+NEW ADDITION (just written/spoken now — merge this in):
+${rawText}
+
+RULES:
+- organizedEntry MUST contain the full merged day — do not drop any content from the existing entry.
+- todosToAdd: extract every actionable item from the new addition — be generous. Only skip if already in the existing todo list.
+- todosToComplete: only tasks the user explicitly states they finished; use the exact phrasing from the existing todo list where possible.
+- Never invent tasks or completions not mentioned in the new addition.
+- Mood color map: Happy=#4CD964 Calm=#5AC8FA Anxious=#FF9500 Sad=#5856D6 Angry=#FF3B30 Excited=#FF2D55 Grateful=#AF52DE Tired=#8E8E93
+- todosToAdd and todosToComplete must always be arrays (use [] if none).
+
+Respond ONLY with valid JSON — no markdown fences, no commentary:
+{
+  "organizedEntry": "...",
+  "closingNote": "...",
+  "mood": "...",
+  "moodEmoji": "...",
+  "moodColor": "...",
+  "todosToAdd": [],
+  "todosToComplete": []
+}`
+    : `You are a personal diary assistant. Analyse the user's raw journal entry and return a single JSON object.
 
 TASKS:
 1. Rewrite the entry in polished first-person prose (preserve the user's voice and facts, fix grammar/flow).
 2. Write a 1–2 sentence closing reflection that is warm and specific to what they shared.
 3. Detect the dominant mood from exactly this list: Happy, Calm, Anxious, Sad, Angry, Excited, Grateful, Tired.
-4. From the entry, extract NEW tasks the user mentions intending to do → todosToAdd.
+4. Extract ALL action items as todosToAdd — include anything the user needs to do, wants to do, plans to do, or was reminded to do. Cast a wide net: explicit intentions ("I need to", "I should", "I have to", "I want to", "I'm going to"), implied tasks from problems mentioned ("the report isn't done" → add "Finish the report"), and things they mentioned forgetting or worrying about. Do NOT limit to only things explicitly stated as future plans.
 5. From the entry, identify tasks the user says they COMPLETED or FINISHED → todosToComplete (match against the existing todo list below using partial, case-insensitive text).
 
 EXISTING TODOS:
@@ -95,7 +135,7 @@ JOURNAL ENTRY:
 ${rawText}
 
 RULES:
-- todosToAdd: only genuinely new tasks not already in the todo list.
+- todosToAdd: extract every actionable item — be generous, not conservative. If in doubt, include it. Only skip if it's already in the existing todo list (exact or near-match).
 - todosToComplete: only tasks the user explicitly states they finished; use the exact phrasing from the existing todo list where possible.
 - Never invent tasks or completions not mentioned in the entry.
 - Mood color map: Happy=#4CD964 Calm=#5AC8FA Anxious=#FF9500 Sad=#5856D6 Angry=#FF3B30 Excited=#FF2D55 Grateful=#AF52DE Tired=#8E8E93
