@@ -30,9 +30,14 @@ import JournalScreen from "./JournalScreen";
 import ProfileScreen from "./ProfileScreen";
 import TodoListScreen from "./TodoListScreen";
 import VoiceRecordScreen from "./VoiceRecordScreen";
+import { appEvents } from "./_layout";
 import { useAppContext } from "./context/AppContext";
 import { useTheme } from "./context/ThemeContext";
 import { GeminiJournalResult } from "./services/geminiService";
+import {
+  scheduleAIReminders,
+  scheduleFollowUpNotification,
+} from "./services/notificationService";
 
 const { width } = Dimensions.get("window");
 
@@ -416,6 +421,22 @@ const HomeScreen: React.FC = () => {
     return () => sub.remove();
   }, [showCalendar, showTodo, showJournal, showProfile, showVoice]);
 
+  // —— Notification action handlers ——————————————————————————————
+  // ✍️ Write button → open JournalScreen in text mode
+  // 🎙️ Voice button → open VoiceRecordScreen
+  useEffect(() => {
+    const openJournal = () => setShowJournal(true);
+    const openVoice   = () => setShowVoice(true);
+
+    appEvents.on("openJournal", openJournal);
+    appEvents.on("openVoice",   openVoice);
+
+    return () => {
+      appEvents.off("openJournal", openJournal);
+      appEvents.off("openVoice",   openVoice);
+    };
+  }, []);
+
   const handleVoiceResult = (result: GeminiJournalResult, rawTranscript: string) => {
     const today = new Date();
     const key   = todayKey();
@@ -482,6 +503,20 @@ const HomeScreen: React.FC = () => {
             ? { ...t, completed: true }
             : t
         )
+      );
+    }
+
+    // ── 7. Schedule AI-generated reminders (fire-and-forget) ─────────────────
+    if (result.reminders?.length) {
+      scheduleAIReminders(result.reminders).catch((err) =>
+        console.warn("HomeScreen: failed to schedule AI reminders", err)
+      );
+    }
+
+    // ── 8. Schedule follow-up questions for tomorrow morning ──────────────────
+    if (result.followUpQuestions?.length) {
+      scheduleFollowUpNotification(result.followUpQuestions).catch((err) =>
+        console.warn("HomeScreen: failed to schedule follow-up notification", err)
       );
     }
 

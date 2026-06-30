@@ -578,7 +578,7 @@ const s = StyleSheet.create({
 
   header: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-    paddingHorizontal: 18, paddingVertical: 14, paddingTop: 52,
+    paddingHorizontal: 18, paddingVertical: 14, paddingTop: 22,
   },
   iconBtn: {
     height: 44, minWidth: 44, borderRadius: 14, borderWidth: 1,

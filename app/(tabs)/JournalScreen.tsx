@@ -23,6 +23,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useAppContext } from "./context/AppContext";
 import { useTheme } from "./context/ThemeContext";
 import { processJournalEntry } from "./services/geminiService";
+import {
+  scheduleAIReminders,
+  scheduleFollowUpNotification,
+} from "./services/notificationService";
 import VoiceRecordScreen from "./VoiceRecordScreen";
 
 import type { JournalEntry, JournalStore } from "./context/AppContext";
@@ -387,6 +391,17 @@ const JournalScreen: React.FC<JournalScreenProps> = ({ store, onStoreChange, onB
           )
         );
       }
+      // Schedule AI-generated reminders and follow-up questions
+      if (result.reminders?.length) {
+        scheduleAIReminders(result.reminders).catch((err) =>
+          console.warn("JournalScreen: failed to schedule AI reminders", err)
+        );
+      }
+      if (result.followUpQuestions?.length) {
+        scheduleFollowUpNotification(result.followUpQuestions).catch((err) =>
+          console.warn("JournalScreen: failed to schedule follow-up notification", err)
+        );
+      }
       setMode("read");
     } catch (error) {
       Alert.alert("AI Unavailable", "Could not reach the AI. Your entry will be saved as written.", [
@@ -486,6 +501,13 @@ const JournalScreen: React.FC<JournalScreenProps> = ({ store, onStoreChange, onB
               : t
           )
         );
+      }
+      // Schedule AI reminders and follow-up questions from voice result
+      if (result.reminders?.length) {
+        scheduleAIReminders(result.reminders).catch(() => {});
+      }
+      if (result.followUpQuestions?.length) {
+        scheduleFollowUpNotification(result.followUpQuestions).catch(() => {});
       }
       setMode("read");
     } catch (error) {

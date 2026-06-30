@@ -435,9 +435,10 @@ async function waitForFileAndRead(
 
 // ── Gemini transcription (100% unchanged) ─────────────────────────────────────
 async function transcribeAudioWithGemini(base64Audio: string): Promise<string> {
-  const GEMINI_API_KEY ="";
+  const BACKEND_URL = Constants.expoConfig?.extra?.backendUrl ?? "";
+  const APP_SECRET  = Constants.expoConfig?.extra?.appSecret  ?? "";
+
   const body = {
-    model: "gemini-2.5-flash",
     contents: [{
       parts: [
         { inlineData: { mimeType: "audio/m4a", data: base64Audio } },
@@ -445,17 +446,22 @@ async function transcribeAudioWithGemini(base64Audio: string): Promise<string> {
       ],
     }],
   };
-  const resp = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
-  );
-  if (!resp.ok) { const err = await resp.text(); throw new Error(`Gemini transcription failed: ${err}`); }
+
+  const resp = await fetch(`${BACKEND_URL}/api/gemini`, {
+    method:  "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-app-secret": APP_SECRET,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!resp.ok) { const err = await resp.text(); throw new Error(`Transcription error: ${err}`); }
   const data = await resp.json();
   const text: string = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
   if (!text.trim()) throw new Error("Gemini returned an empty transcript.");
   return text.trim();
 }
-
 export default VoiceRecordScreen;
 
 // ── Styles ────────────────────────────────────────────────────────────────────
