@@ -4,7 +4,7 @@ export default {
     slug: "ai-diary",
     version: "1.0.0",
     orientation: "portrait",
-    icon: "./assets/images/1024.png",
+    icon: "./assets/images/app logo.png",
     scheme: "aidiary",
     userInterfaceStyle: "automatic",
     newArchEnabled: true,
@@ -14,9 +14,9 @@ export default {
     android: {
       adaptiveIcon: {
         backgroundColor: "#E6F4FE",
-        foregroundImage: "./assets/images/1024.png",
-        backgroundImage: "./assets/images/1024.png",
-        monochromeImage: "./assets/images/1024.png",
+        foregroundImage: "./assets/images/app logo B.png",
+        backgroundImage: "./assets/images/white_512x512.png",
+        monochromeImage: "./assets/images/app logo W.png",
       },
       edgeToEdgeEnabled: true,
       predictiveBackGestureEnabled: false,
@@ -24,7 +24,7 @@ export default {
     },
     web: {
       output: "static",
-      favicon: "./assets/images/512.png",
+      favicon: "./assets/images/app logo.png",
     },
     plugins: [
 
@@ -32,7 +32,7 @@ export default {
       [
         "expo-splash-screen",
         {
-          image: "./assets/images/1024.png",
+          image: "./assets/images/app logo.png",
           imageWidth: 200,
           resizeMode: "contain",
           backgroundColor: "#ffffff",
